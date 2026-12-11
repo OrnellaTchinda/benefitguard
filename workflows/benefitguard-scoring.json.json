@@ -270,7 +270,7 @@
       "Type": "Task",
       "Resource": "arn:aws:states:::sns:publish",
       "Arguments": {
-        "TopicArn": "arn:aws:sns:us-east-2:092457723257:benefitguard-high-risk-alerts",
+        "TopicArn": "arn:aws:sns:us-east-2:123456789012:benefitguard-high-risk-alerts",
         "Subject": "BenefitGuard: high-risk application",
         "Message": "{% 'Application ' & $appId & ' scored ' & $string($score) & '. Reasons: ' & $join($reasons, ', ') %}"
       },
