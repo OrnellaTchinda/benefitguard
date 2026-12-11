@@ -1,0 +1,26 @@
+{
+  "Comment": "A description of my state machine",
+  "StartAt": "Query",
+  "States": {
+    "Query": {
+      "Type": "Task",
+      "Arguments": {
+        "TableName": "BenefitGuard-Applications",
+        "IndexName": "status-index",
+        "KeyConditionExpression": "#s = :s",
+        "ExpressionAttributeNames": {
+          "#s": "status"
+        },
+        "ExpressionAttributeValues": {
+          ":s": {
+            "S": "REVIEW"
+          }
+        }
+      },
+      "Resource": "arn:aws:states:::aws-sdk:dynamodb:query",
+      "End": true,
+      "Output": "{% $states.result.Items %}"
+    }
+  },
+  "QueryLanguage": "JSONata"
+}

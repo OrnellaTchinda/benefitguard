@@ -1,0 +1,312 @@
+{
+  "Comment": "A description of my state machine",
+  "StartAt": "Fields present ?",
+  "States": {
+    "Fields present ?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Set up variables",
+          "Condition": "{% $exists($states.input.personId) and $exists($states.input.firstName) and $exists($states.input.lastName) and $exists($states.input.dob) and $exists($states.input.email) and $exists($states.input.address) and $exists($states.input.deviceIp) %}"
+        }
+      ],
+      "Default": "Missing fields"
+    },
+    "Set up variables": {
+      "Type": "Pass",
+      "Assign": {
+        "app": "{% $states.input %}",
+        "addr": "{% $lowercase($trim($states.input.address)) %}",
+        "ts": "{% $millis() %}",
+        "appId": "{% $uuid() %}",
+        "score": "{% 0 %}",
+        "reasons": "{% [] %}"
+      },
+      "Next": "Look up state record (GetItem)"
+    },
+    "Look up state record (GetItem)": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:getItem",
+      "Arguments": {
+        "TableName": "BenefitGuard-StateRecords",
+        "Key": {
+          "personId": {
+            "S": "{% $app.personId %}"
+          }
+        }
+      },
+      "Assign": {
+        "found": "{% $exists($states.result.Item) %}",
+        "rec": "{% $exists($states.result.Item) ? $states.result.Item : {} %}"
+      },
+      "Next": "Identity check?"
+    },
+    "Identity check?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Condition": "{% $not($found) %}",
+          "Output": "{% $lowercase($rec.firstName.S) != $lowercase($app.firstName) or $lowercase($rec.lastName.S) != $lowercase($app.lastName) or $rec.dob.S != $app.dob %}",
+          "Next": "No record +30"
+        },
+        {
+          "Next": "Mismatch +40",
+          "Condition": "{% $lowercase($rec.firstName.S) != $lowercase($app.firstName) or $lowercase($rec.lastName.S) != $lowercase($app.lastName) or $rec.dob.S != $app.dob %}"
+        }
+      ],
+      "Default": "Disposable email ?"
+    },
+    "Disposable email ?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Disposable email +15",
+          "Condition": "{% $contains($app.email, '@') and $lowercase($split($app.email, '@')[1]) in ['mailinator.com','tempmail.com','10minutemail.com','guerrillamail.com'] %}"
+        }
+      ],
+      "Default": "Count same address"
+    },
+    "Count same address": {
+      "Type": "Task",
+      "Arguments": {
+        "TableName": "BenefitGuard-Applications",
+        "IndexName": "addressKey-index",
+        "Select": "COUNT",
+        "KeyConditionExpression": "#a = :a AND #t > :t",
+        "ExpressionAttributeNames": {
+          "#a": "addressKey",
+          "#t": "submittedAt"
+        },
+        "ExpressionAttributeValues": {
+          ":a": {
+            "S": "{% $addr %}"
+          },
+          ":t": {
+            "N": "{% $string($ts - 2592000000) %}"
+          }
+        }
+      },
+      "Resource": "arn:aws:states:::aws-sdk:dynamodb:query",
+      "Next": "Address ring?",
+      "Assign": {
+        "addrCount": "{% $states.result.Count %}"
+      }
+    },
+    "Disposable email +15": {
+      "Type": "Pass",
+      "Assign": {
+        "score": "{% $score + 15 %}",
+        "reasons": "{% $append($reasons, 'DISPOSABLE_EMAIL: Email is from a throwaway email service') %}"
+      },
+      "Next": "Count same address"
+    },
+    "Address ring?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Adress ring +25",
+          "Condition": "{% $addrCount >= 3 %}"
+        }
+      ],
+      "Default": "Count same device"
+    },
+    "Adress ring +25": {
+      "Type": "Pass",
+      "Assign": {
+        "score": "{% $score + 25 %}",
+        "reasons": "{% $append($reasons, 'ADDRESS_VELOCITY: 3 or more other applications used this address in the last 30 days') %}"
+      },
+      "Next": "Count same device"
+    },
+    "Count same device": {
+      "Type": "Task",
+      "Arguments": {
+        "TableName": "BenefitGuard-Applications",
+        "IndexName": "deviceIp-index",
+        "Select": "COUNT",
+        "KeyConditionExpression": "#d = :d AND #t > :t",
+        "ExpressionAttributeNames": {
+          "#d": "deviceIp",
+          "#t": "submittedAt"
+        },
+        "ExpressionAttributeValues": {
+          ":d": {
+            "S": "{% $app.deviceIp %}"
+          },
+          ":t": {
+            "N": "{% $string($ts - 3600000) %}"
+          }
+        }
+      },
+      "Resource": "arn:aws:states:::aws-sdk:dynamodb:query",
+      "Next": "Device velocity?",
+      "Assign": {
+        "deviceCount": "{% $states.result.Count %}"
+      }
+    },
+    "Device velocity?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Device velocity +20",
+          "Condition": "{% $deviceCount >= 5 %}"
+        }
+      ],
+      "Default": "Check duplicate ID"
+    },
+    "Device velocity +20": {
+      "Type": "Pass",
+      "Assign": {
+        "score": "{% $score + 20 %}",
+        "reasons": "{% $append($reasons, 'DEVICE_VELOCITY: 5 or more applications came from this device in the last hour') %}"
+      },
+      "Next": "Check duplicate ID"
+    },
+    "Check duplicate ID": {
+      "Type": "Task",
+      "Arguments": {
+        "TableName": "BenefitGuard-Applications",
+        "IndexName": "personId-index",
+        "Select": "COUNT",
+        "KeyConditionExpression": "#p = :p",
+        "ExpressionAttributeNames": {
+          "#p": "personId"
+        },
+        "ExpressionAttributeValues": {
+          ":p": {
+            "S": "{% $app.personId %}"
+          }
+        }
+      },
+      "Resource": "arn:aws:states:::aws-sdk:dynamodb:query",
+      "Assign": {
+        "dupCount": "{% $states.result.Count %}"
+      },
+      "Next": "Duplicate ID?"
+    },
+    "Duplicate ID?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Duplicate ID +35",
+          "Condition": "{% $dupCount > 0 %}"
+        }
+      ],
+      "Default": "Decide status"
+    },
+    "Duplicate ID +35": {
+      "Type": "Pass",
+      "Next": "Decide status",
+      "Assign": {
+        "score": "{% $score + 35 %}",
+        "reasons": "{% $append($reasons, 'DUPLICATE_ID: This ID already has an application on file') %}"
+      }
+    },
+    "Decide status": {
+      "Type": "Pass",
+      "Assign": {
+        "status": "{% $score >= 70 ? 'REVIEW' : ($score >= 40 ? 'STEP_UP' : 'APPROVED') %}",
+        "score": "{% $min([$score, 100]) %}"
+      },
+      "Next": "DynamoDB PutItem"
+    },
+    "DynamoDB PutItem": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::dynamodb:putItem",
+      "Arguments": {
+        "TableName": "BenefitGuard-Applications",
+        "Item": {
+          "applicationId": {
+            "S": "{% $appId %}"
+          },
+          "personId": {
+            "S": "{% $app.personId %}"
+          },
+          "firstName": {
+            "S": "{% $app.firstName %}"
+          },
+          "lastName": {
+            "S": "{% $app.lastName %}"
+          },
+          "dob": {
+            "S": "{% $app.dob %}"
+          },
+          "email": {
+            "S": "{% $app.email %}"
+          },
+          "addressKey": {
+            "S": "{% $addr %}"
+          },
+          "deviceIp": {
+            "S": "{% $app.deviceIp %}"
+          },
+          "submittedAt": {
+            "N": "{% $string($ts) %}"
+          },
+          "score": {
+            "N": "{% $string($score) %}"
+          },
+          "status": {
+            "S": "{% $status %}"
+          },
+          "reasons": {
+            "S": "{% $join($reasons, ', ') %}"
+          }
+        }
+      },
+      "Next": "High risk?"
+    },
+    "High risk?": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Next": "Alert caseworker",
+          "Condition": "{% $status = 'REVIEW' %}"
+        }
+      ],
+      "Default": "Return result"
+    },
+    "Alert caseworker": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Arguments": {
+        "TopicArn": "arn:aws:sns:us-east-2:092457723257:benefitguard-high-risk-alerts",
+        "Subject": "BenefitGuard: high-risk application",
+        "Message": "{% 'Application ' & $appId & ' scored ' & $string($score) & '. Reasons: ' & $join($reasons, ', ') %}"
+      },
+      "Next": "Return result"
+    },
+    "Return result": {
+      "Type": "Pass",
+      "End": true,
+      "Output": {
+        "applicationId": "{% $appId %}",
+        "score": "{% $score %}",
+        "status": "{% $status %}",
+        "reasons": "{% $reasons %}"
+      }
+    },
+    "No record +30": {
+      "Type": "Pass",
+      "Assign": {
+        "score": "{% $score + 30 %}",
+        "reasons": "{% $append($reasons, 'NO_STATE_RECORD: This ID was not found in state records') %}"
+      },
+      "Next": "Disposable email ?"
+    },
+    "Missing fields": {
+      "Type": "Fail",
+      "Error": "MissingFields",
+      "Cause": "A required field is missing"
+    },
+    "Mismatch +40": {
+      "Type": "Pass",
+      "Assign": {
+        "score": "{% $score + 40 %}",
+        "reasons": "{% $append($reasons, 'IDENTITY_MISMATCH: Name or date of birth does not match state records') %}"
+      },
+      "Next": "Disposable email ?"
+    }
+  },
+  "QueryLanguage": "JSONata"
+}

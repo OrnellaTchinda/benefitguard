@@ -1,0 +1,6 @@
+[
+  { "personId": "FAKE-1", "firstName": "Alex", "lastName": "Reed", "dob": "1990-01-01", "email": "alex@gmail.com", "address": "500 Pine Rd, Albany NY", "deviceIp": "10.0.1.1" },
+  { "personId": "FAKE-2", "firstName": "Sam",  "lastName": "Hill", "dob": "1985-05-05", "email": "sam@gmail.com",  "address": "500 Pine Rd, Albany NY", "deviceIp": "10.0.1.2" },
+  { "personId": "FAKE-3", "firstName": "Lee",  "lastName": "Ward", "dob": "1979-09-09", "email": "lee@gmail.com",  "address": "500 Pine Rd, Albany NY", "deviceIp": "10.0.1.3" },
+  { "personId": "FAKE-4", "firstName": "Kim",  "lastName": "Ford", "dob": "1995-12-12", "email": "kim@gmail.com",  "address": "500 Pine Rd, Albany NY", "deviceIp": "10.0.1.4" }
+]

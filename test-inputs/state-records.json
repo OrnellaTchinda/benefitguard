@@ -1,0 +1,5 @@
+[
+  { "personId": "ST-1001", "firstName": "Maria", "lastName": "Lopez",  "dob": "1988-03-14" },
+  { "personId": "ST-1002", "firstName": "James", "lastName": "Carter", "dob": "1975-11-02" },
+  { "personId": "ST-1003", "firstName": "Aisha", "lastName": "Bello",  "dob": "1992-07-21" }
+]
